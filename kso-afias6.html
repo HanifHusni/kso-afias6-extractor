@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DATA KSO AFIAS-6 EXTRACTOR | Bio Insight KSO Utility</title>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- SQL.js WASM (Untuk membaca file database SQLite .db / .sqlite / tanpa ekstensi secara lokal) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+
+    <!-- SheetJS dengan dukungan Styling (xlsx-js-style) untuk membaca CSV/Excel & Export ke Excel (.xlsx) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        bio: {
+                            orange: '#F47B20',
+                            orangeHover: '#D96512',
+                            orangeLight: '#FFF4EC',
+                            orangeBorder: '#FAD4B8',
+                            blue: '#0284C7',
+                            blueDark: '#0369A1',
+                            blueLight: '#F0F9FF',
+                            slate: '#F4F6F9'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #F47B20;
+        }
+        .bio-header-gradient {
+            background: linear-gradient(90deg, #F47B20 0%, #EA580C 62%, #0284C7 100%);
+        }
+    </style>
+</head>
+<body class="bg-bio-slate text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- HEADER APLIKASI (Gaya Bio Insight Oranye-Putih) -->
+    <header class="bio-header-gradient text-white shadow-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/20 backdrop-blur-sm p-2.5 rounded-xl border border-white/30 shadow-inner">
+                    <i data-lucide="activity" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-xl font-extrabold tracking-tight">DATA KSO AFIAS-6 EXTRACTOR</h1>
+                        <span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 text-white border border-white/25">
+                            Bio Insight KSO Edition
+                        </span>
+                    </div>
+                    <p class="text-xs text-orange-100">Ekstraksi Log Pemeriksaan, Rekap Parameter Valid/Invalid & Laporan KSO Excel</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                <span id="dbStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-black/20 text-white border border-white/20">
+                    <span class="w-2 h-2 rounded-full bg-amber-300 animate-pulse" id="dbStatusDot"></span>
+                    <span id="dbStatusText">Siap Menerima File</span>
+                </span>
+                <button type="button" onclick="loadDemoData()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-bio-orange hover:bg-orange-50 active:scale-[0.99] transition shadow-sm cursor-pointer">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span>Load Data Simulasi (Demo)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast Notification Container (Pengganti alert()) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-md w-full px-4 sm:px-0 pointer-events-none"></div>
+
+    <!-- KONTEN UTAMA: TATA LETAK 1 KOLOM TERSTRUKTUR (LANGKAH 1 -> LANGKAH 2 -> LANGKAH 3) -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
+
+        <!-- ===================================================================== -->
+        <!-- LANGKAH 1: UPLOAD FILE DATA (LANGSUNG TERLIHAT DI PALING ATAS)        -->
+        <!-- ===================================================================== -->
+        <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full bg-bio-orange text-white font-extrabold text-xs flex items-center justify-center shadow-xs">1</span>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Unggah File Data AFIAS-6 / Bio Insight</h2>
+                        <p class="text-xs text-slate-500">Mendukung database SQLite asli AFIAS-6 (<code class="text-bio-orange font-semibold">.db</code>, <code class="text-bio-orange font-semibold">.sqlite</code>, atau file tanpa ekstensi <code class="text-bio-orange font-semibold">afias6log</code>) maupun file export Bio Insight (<code class="text-bio-blue font-semibold">.xlsx</code>, <code class="text-bio-blue font-semibold">.csv</code>)</p>
+                    </div>
+                </div>
+                <span class="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full inline-flex items-center gap-1.5">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                    <span>100% Diproses Lokal di Browser</span>
+                </span>
+            </div>
+
+            <!-- Area Dropzone Besar & Jelas -->
+            <div id="dropZone" class="border-2 border-dashed border-bio-orangeBorder bg-bio-orangeLight/50 hover:bg-bio-orangeLight rounded-2xl p-6 sm:p-7 text-center transition cursor-pointer group">
+                <input type="file" id="fileInput" class="hidden" accept=".db,.sqlite,.sqlite3,.db3,.csv,.xls,.xlsx,*/*">
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+                    <div class="w-14 h-14 rounded-2xl bg-white text-bio-orange flex items-center justify-center shadow-sm border border-bio-orangeBorder group-hover:scale-105 transition flex-shrink-0">
+                        <i data-lucide="upload-cloud" class="w-7 h-7"></i>
+                    </div>
+                    <div class="text-center sm:text-left">
+                        <p class="text-base font-extrabold text-slate-900">Tarik & Lepas File ke Sini, atau Klik Tombol di Samping</p>
+                        <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                            Pilih file hasil <em>Save As</em> dari Bio Insight (<strong>.xlsx / .csv</strong>) atau file database SQLite mesin AFIAS-6.
+                        </p>
+                    </div>
+                    <button type="button" class="sm:ml-4 px-5 py-3 rounded-xl bg-bio-orange hover:bg-bio-orangeHover text-white font-bold text-sm shadow-md shadow-bio-orange/20 transition inline-flex items-center gap-2 flex-shrink-0 cursor-pointer">
+                        <i data-lucide="folder-open" class="w-4 h-4"></i>
+                        <span>Pilih File Data</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bar Status File Aktif (Muncul setelah file berhasil diunggah) -->
+            <div id="loadedFileInfo" class="hidden mt-4 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center flex-shrink-0">
+                        <i data-lucide="file-check-2" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p id="fileNameDisplay" class="text-sm font-extrabold text-slate-900 truncate">database.db</p>
+                        <p id="fileMetaDisplay" class="text-xs text-emerald-800 font-medium">509 records dimuat</p>
+                    </div>
+                </div>
+                <button type="button" onclick="clearAllData()" class="px-3.5 py-2 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span>Reset / Ganti File</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- LANGKAH 2: PENGATURAN LAPORAN, FILTER PERIODE & TOMBOL EXPORT EXCEL   -->
+        <!-- ===================================================================== -->
+        <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 sm:p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full bg-bio-blue text-white font-extrabold text-xs flex items-center justify-center shadow-xs">2</span>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Pengaturan Judul KSO & Filter Periode</h2>
+                        <p class="text-xs text-slate-500">Atur identitas rumah sakit, rentang tanggal pemeriksaan, dan unduh laporan Excel siap pakai</p>
+                    </div>
+                </div>
+
+                <!-- Tombol Hijau Besar Export Excel -->
+                <button type="button" onclick="exportToExcel()" id="btnExportMain" class="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl font-extrabold text-sm text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] transition shadow-lg shadow-emerald-600/25 cursor-pointer">
+                    <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                    <span>Export ke Excel (.xlsx)</span>
+                </button>
+            </div>
+
+            <!-- Grid Input Konfigurasi & Filter -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Nama Alat -->
+                <div>
+                    <label for="inputInstrumentName" class="block text-xs font-bold text-slate-700 mb-1.5">Nama Alat / Model</label>
+                    <input type="text" id="inputInstrumentName" value="AFIAS 6" oninput="autoGenerateReportTitle()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-bio-orange/40 focus:border-bio-orange">
+                </div>
+
+                <!-- Nama Rumah Sakit -->
+                <div>
+                    <label for="inputHospitalName" class="block text-xs font-bold text-slate-700 mb-1.5">Nama Rumah Sakit / Klinik</label>
+                    <input type="text" id="inputHospitalName" value="" oninput="autoGenerateReportTitle()" placeholder="Contoh: CIPUTRA HOSPITAL" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-bio-orange/40 focus:border-bio-orange">
+                </div>
+
+                <!-- Dari Tanggal -->
+                <div>
+                    <label for="filterStartDate" class="block text-xs font-bold text-slate-700 mb-1.5">Dari Tanggal</label>
+                    <input type="date" id="filterStartDate" onchange="onDateFilterChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-bio-orange/40 focus:border-bio-orange">
+                </div>
+
+                <!-- Sampai Tanggal -->
+                <div>
+                    <label for="filterEndDate" class="block text-xs font-bold text-slate-700 mb-1.5">Sampai Tanggal</label>
+                    <input type="date" id="filterEndDate" onchange="onDateFilterChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-bio-orange/40 focus:border-bio-orange">
+                </div>
+            </div>
+
+            <!-- Baris Kedua Filter: Tombol Cepat Bulan, Tipe Tes, dan Filter Parameter -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end bg-slate-50 p-4 rounded-xl border border-slate-200/80">
+                <!-- Preset Bulan Cepat -->
+                <div class="lg:col-span-5 space-y-1.5">
+                    <span class="block text-xs font-bold text-slate-700">Pilihan Cepat Periode Bulan:</span>
+                    <div class="flex flex-wrap items-center gap-1.5" id="monthPresetsWrapper">
+                        <button type="button" onclick="setAllDates()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:border-bio-orange hover:text-bio-orange transition cursor-pointer">
+                            Semua Tanggal
+                        </button>
+                        <div id="monthPresetsContainer" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+                </div>
+
+                <!-- Tipe Tes -->
+                <div class="lg:col-span-3 space-y-1.5">
+                    <span class="block text-xs font-bold text-slate-700">Tipe Tes (TestType):</span>
+                    <div class="grid grid-cols-3 gap-1 bg-slate-200/80 p-1 rounded-xl text-xs font-bold">
+                        <button type="button" onclick="setTestTypeFilter('ALL')" id="btnTypeALL" class="py-1.5 px-2 rounded-lg bg-white text-bio-orange shadow-xs transition cursor-pointer">Semua</button>
+                        <button type="button" onclick="setTestTypeFilter('GENERAL')" id="btnTypeGENERAL" class="py-1.5 px-2 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">General</button>
+                        <button type="button" onclick="setTestTypeFilter('QC')" id="btnTypeQC" class="py-1.5 px-2 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">QC</button>
+                    </div>
+                </div>
+
+                <!-- Filter Parameter -->
+                <div class="lg:col-span-4 space-y-1.5">
+                    <label for="filterParameter" class="block text-xs font-bold text-slate-700">Filter Parameter (Item):</label>
+                    <select id="filterParameter" onchange="applyFilters()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-bio-orange">
+                        <option value="ALL">-- Semua Parameter --</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Baris Ketiga: Input Judul Laporan Otomatis (Bisa Diedit Langsung) -->
+            <div class="bg-orange-50/70 border border-bio-orangeBorder rounded-xl p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label for="inputReportTitle" class="text-xs font-extrabold uppercase tracking-wider text-bio-orange flex items-center gap-1.5">
+                        <i data-lucide="file-pen-line" class="w-4 h-4"></i>
+                        <span>Judul Laporan KSO (Otomatis Muncul di Sheet "table" Baris 2 Excel)</span>
+                    </label>
+                    <button type="button" onclick="resetManualTitleLock()" class="text-xs font-semibold text-bio-blue hover:underline cursor-pointer">
+                        Reset ke Judul Otomatis
+                    </button>
+                </div>
+                <input type="text" id="inputReportTitle" value="DATA KSO AFIAS 6 PERIODE" oninput="onManualTitleEdit()" class="w-full px-3.5 py-2.5 rounded-xl border border-bio-orangeBorder bg-white text-sm sm:text-base font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-bio-orange/40 focus:border-bio-orange">
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- LANGKAH 3: RINGKASAN KPI & 3 TABEL REKAPITULASI KSO                   -->
+        <!-- ===================================================================== -->
+        <section class="flex flex-col gap-5">
+            <div class="flex items-center gap-2.5">
+                <span class="w-7 h-7 rounded-full bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center shadow-xs">3</span>
+                <div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Hasil Rekapitulasi Parameter & Log Pemeriksaan</h2>
+                    <p class="text-xs text-slate-500">Preview data yang akan diekspor ke Excel (Tabel Kiri: Log A–R &bull; Tabel Kanan: Rekap Parameter & Invalid T–Z)</p>
+                </div>
+            </div>
+
+            <!-- 4 Kartu Ringkasan KPI -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">Total Pemeriksaan</p>
+                        <h3 id="statTotalTest" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">0</h3>
+                        <p class="text-[11px] text-slate-400 mt-1">Total tes pada periode</p>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-blue-50 text-bio-blue">
+                        <i data-lucide="layers" class="w-5 h-5"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">Total Test Valid</p>
+                        <h3 id="statTotalValid" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1">0</h3>
+                        <p id="statValidPercent" class="text-[11px] text-emerald-700 font-medium mt-1">0% tes berhasil</p>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+                        <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">Total Invalid / Error</p>
+                        <h3 id="statTotalInvalid" class="text-2xl sm:text-3xl font-extrabold text-rose-600 mt-1">0</h3>
+                        <p id="statInvalidPercent" class="text-[11px] text-rose-700 font-medium mt-1">0% error / gagal</p>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-rose-50 text-rose-600">
+                        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">Jenis Parameter</p>
+                        <h3 id="statTotalParams" class="text-2xl sm:text-3xl font-extrabold text-bio-orange mt-1">0</h3>
+                        <p class="text-[11px] text-slate-400 mt-1">Item pemeriksaan aktif</p>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-bio-orangeLight text-bio-orange">
+                        <i data-lucide="test-tubes" class="w-5 h-5"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TABEL 1: REKAPITULASI PARAMETER KSO + GRAND TOTAL -->
+            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-orange-50/70 to-white">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-lg bg-bio-orange text-white flex items-center justify-center shadow-xs">
+                            <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm sm:text-base font-bold text-slate-900">Tabel 1: Rekapitulasi Parameter KSO</h3>
+                            <p class="text-xs text-slate-500">Daftar parameter aktif, total pemeriksaan, jumlah valid, jumlah invalid, dan Grand Total</p>
+                        </div>
+                    </div>
+                    <span id="summaryBadgeCount" class="text-xs font-bold px-3 py-1 rounded-full bg-bio-orangeLight text-bio-orange border border-bio-orangeBorder">
+                        0 Parameter
+                    </span>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                                <th class="py-3 px-4 w-12 text-center">No</th>
+                                <th class="py-3 px-4">Nama Parameter (Item)</th>
+                                <th class="py-3 px-4">Jenis Sampel</th>
+                                <th class="py-3 px-4 text-center">Total Test</th>
+                                <th class="py-3 px-4 text-center text-emerald-700">Test Valid</th>
+                                <th class="py-3 px-4 text-center text-rose-700">Test Invalid / Error</th>
+                                <th class="py-3 px-4 text-right">Validitas (%)</th>
+                                <th class="py-3 px-4">Keterangan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="paramSummaryBody" class="divide-y divide-slate-100 text-sm">
+                            <tr>
+                                <td colspan="8" class="py-10 text-center text-slate-400">
+                                    <div class="flex flex-col items-center justify-center gap-1.5">
+                                        <i data-lucide="database-zap" class="w-8 h-8 text-slate-300"></i>
+                                        <p class="text-sm font-semibold text-slate-500">Belum ada data yang dimuat</p>
+                                        <p class="text-xs text-slate-400">Silakan unggah file pada <strong>Langkah 1</strong> di atas, atau klik <strong>Load Data Simulasi (Demo)</strong>.</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                        <tfoot id="paramSummaryFoot" class="hidden bg-slate-100 font-extrabold text-sm border-t-2 border-slate-300 text-slate-900">
+                            <tr>
+                                <td colspan="3" class="py-3.5 px-4 text-right uppercase text-xs tracking-wider text-slate-700">GRAND TOTAL KESELURUHAN</td>
+                                <td id="footTotalTest" class="py-3.5 px-4 text-center text-slate-900">0</td>
+                                <td id="footTotalValid" class="py-3.5 px-4 text-center text-emerald-700">0</td>
+                                <td id="footTotalInvalid" class="py-3.5 px-4 text-center text-rose-700">0</td>
+                                <td id="footValidRate" class="py-3.5 px-4 text-right text-slate-800">0%</td>
+                                <td id="footKeterangan" class="py-3.5 px-4 text-xs font-semibold text-slate-600">Rekap Periode Aktif</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TABEL 2: RINCIAN DATA INVALID / ERROR (UNTUK KLAIM REAGEN & CARTRIDGE KSO) -->
+            <div class="bg-white rounded-2xl border border-rose-200/90 shadow-sm overflow-hidden">
+                <div class="px-5 py-4 border-b border-rose-100 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-rose-50/80 to-white">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-lg bg-rose-600 text-white flex items-center justify-center shadow-xs">
+                            <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm sm:text-base font-bold text-slate-900">Tabel 2: Rincian Data Invalid / Error (Klaim Reagen & Cartridge KSO)</h3>
+                            <p class="text-xs text-slate-500">Daftar sampel gagal/invalid beserta waktu uji, PID, kode error, dan nomor lot</p>
+                        </div>
+                    </div>
+                    <span id="invalidBadgeCount" class="text-xs font-bold px-3 py-1 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+                        0 Data Invalid
+                    </span>
+                </div>
+
+                <div class="overflow-x-auto max-h-[340px]">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="sticky top-0 z-10 bg-rose-50 border-b border-rose-200 text-[11px] font-bold uppercase tracking-wider text-rose-900">
+                            <tr>
+                                <th class="py-2.5 px-3.5 w-12 text-center">No</th>
+                                <th class="py-2.5 px-3.5 whitespace-nowrap">Waktu Pemeriksaan</th>
+                                <th class="py-2.5 px-3.5 whitespace-nowrap">PID</th>
+                                <th class="py-2.5 px-3.5 whitespace-nowrap">Parameter</th>
+                                <th class="py-2.5 px-3.5 whitespace-nowrap">Hasil / Status</th>
+                                <th class="py-2.5 px-3.5 whitespace-nowrap">Error Code</th>
+                                <th class="py-2.5 px-3.5 whitespace-nowrap">No. Lot</th>
+                                <th class="py-2.5 px-3.5 whitespace-nowrap">Keterangan Penyebab</th>
+                            </tr>
+                        </thead>
+                        <tbody id="invalidDetailBody" class="divide-y divide-rose-100/70 text-xs sm:text-sm">
+                            <tr>
+                                <td colspan="8" class="py-8 text-center text-emerald-700 bg-emerald-50/40 font-semibold text-xs">
+                                    0 Data Invalid / Semua Pemeriksaan Valid
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TABEL 3: LOG DETAIL PEMERIKSAAN (18 KOLOM BIO INSIGHT: No. s/d SN) -->
+            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col">
+                <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-lg bg-bio-blue text-white flex items-center justify-center shadow-xs">
+                            <i data-lucide="table-2" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm sm:text-base font-bold text-slate-900">Tabel 3: Log Detail Pemeriksaan (18 Kolom Sheet "table" A–R)</h3>
+                            <p class="text-xs text-slate-500">Menampilkan <span id="detailShowingCount" class="font-bold text-slate-700">0</span> baris data sesuai filter</p>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <!-- Pencarian cepat PID / Item / Lot -->
+                        <div class="relative">
+                            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="filterSearch" oninput="applyFilters()" placeholder="Cari PID / Item / Lot..." class="pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-bio-orange w-48 sm:w-56">
+                        </div>
+
+                        <!-- Tab Filter Cepat Status -->
+                        <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+                            <button type="button" onclick="setStatusFilter('ALL')" id="tabStatusALL" class="px-3 py-1 rounded-lg bg-white text-slate-900 font-bold shadow-xs transition cursor-pointer">Semua</button>
+                            <button type="button" onclick="setStatusFilter('VALID')" id="tabStatusVALID" class="px-3 py-1 rounded-lg text-slate-600 hover:text-emerald-700 transition cursor-pointer">Valid Saja</button>
+                            <button type="button" onclick="setStatusFilter('INVALID')" id="tabStatusINVALID" class="px-3 py-1 rounded-lg text-slate-600 hover:text-rose-700 transition cursor-pointer">Invalid Saja</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto max-h-[500px]">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[11px] font-bold tracking-wider text-slate-700">
+                            <tr>
+                                <th class="py-3 px-3 w-12 text-center">No.</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Time</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">PID</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">PID1</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Age</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Gender</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Sample</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Item</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Tip</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Lot</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Expiry</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Result1</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Result2</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Result3</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Result4</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">Result5</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">User ID</th>
+                                <th class="py-3 px-3 whitespace-nowrap text-center">SN</th>
+                                <th class="py-3 px-3 text-center whitespace-nowrap">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detailTableBody" class="divide-y divide-slate-100 text-xs sm:text-sm">
+                            <tr>
+                                <td colspan="19" class="py-12 text-center text-slate-400">
+                                    Belum ada data log pemeriksaan untuk ditampilkan.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination Footer -->
+                <div class="px-5 py-3 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                    <span id="paginationInfo">Menampilkan 0 - 0 dari 0 data</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="changePage(-1)" id="btnPrevPage" disabled class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium cursor-pointer">
+                            &larr; Sebelumnya
+                        </button>
+                        <span id="pageIndicator" class="font-semibold text-slate-700">Hal 1</span>
+                        <button type="button" onclick="changePage(1)" id="btnNextPage" disabled class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed font-medium cursor-pointer">
+                            Berikutnya &rarr;
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-3.5 px-6 text-center text-xs text-slate-400 mt-auto">
+        DATA KSO AFIAS-6 EXTRACTOR &bull; Pemrosesan 100% Lokal di Browser (Offline-Ready &bull; Keamanan Data Pasien Terjaga)
+    </footer>
+
+    <!-- JAVASCRIPT LOGIC (AMAN DARI NULL-ERROR DOM) -->
+    <script>
+        // Inisialisasi ikon Lucide
+        if (typeof lucide !== 'undefined') {
+            lucide.createIcons();
+        }
+
+        // Helper Aman DOM (Mencegah error "Cannot read properties of null (reading 'value')")
+        function getEl(id) {
+            return document.getElementById(id) || null;
+        }
+
+        function getVal(id, fallback = '') {
+            const el = getEl(id);
+            return (el && typeof el.value !== 'undefined') ? String(el.value) : fallback;
+        }
+
+        function setVal(id, val) {
+            const el = getEl(id);
+            if (el && typeof el.value !== 'undefined') {
+                el.value = val;
+            }
+        }
+
+        function setText(id, text) {
+            const el = getEl(id);
+            if (el) {
+                el.textContent = text;
+            }
+        }
+
+        // State Global Aplikasi
+        let rawRecords = [];
+        let filteredRecords = [];
+        let paramSummaryList = [];
+        let currentTestType = 'ALL';      // 'ALL' | 'GENERAL' | 'QC'
+        let currentStatusFilter = 'ALL';  // 'ALL' | 'VALID' | 'INVALID'
+        let isManualTitle = false;
+        let currentPage = 1;
+        const rowsPerPage = 50;
+
+        const MONTH_NAMES_ID = [
+            "JANUARI", "FEBRUARI", "MARET", "APRIL", "MEI", "JUNI",
+            "JULI", "AGUSTUS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DESEMBER"
+        ];
+
+        // Konfigurasi SQL.js WASM
+        let SQL = null;
+        if (typeof initSqlJs !== 'undefined') {
+            initSqlJs({
+                locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+            }).then(SQLLib => {
+                SQL = SQLLib;
+            }).catch(err => {
+                console.warn("SQL.js WASM gagal dimuat:", err);
+            });
+        }
+
+        // =========================================================================
+        // 1. HANDLING FILE UPLOAD & DRAG-AND-DROP
+        // =========================================================================
+        const dropZone = getEl('dropZone');
+        const fileInput = getEl('fileInput');
+
+        if (dropZone && fileInput) {
+            dropZone.addEventListener('click', () => fileInput.click());
+
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-bio-orange', 'bg-orange-100/70');
+            });
+
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('border-bio-orange', 'bg-orange-100/70');
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-bio-orange', 'bg-orange-100/70');
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    handleUploadedFile(e.dataTransfer.files[0]);
+                }
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                if (e.target && e.target.files && e.target.files.length > 0) {
+                    handleUploadedFile(e.target.files[0]);
+                }
+            });
+        }
+
+        async function handleUploadedFile(file) {
+            try {
+                showToast(`Membaca file "${file.name}"...`, "info");
+                const arrayBuffer = await file.arrayBuffer();
+                const uint8Array = new Uint8Array(arrayBuffer);
+
+                // Deteksi header 15 byte pertama "SQLite format 3"
+                const headerStr = new TextDecoder().decode(uint8Array.slice(0, 15));
+
+                if (headerStr === "SQLite format 3") {
+                    parseSqliteDatabase(uint8Array, file.name);
+                } else {
+                    parseSpreadsheetFile(arrayBuffer, file.name);
+                }
+            } catch (error) {
+                console.error("Error membaca file:", error);
+                showToast(`Gagal membaca file: ${error.message}`, "error");
+            } finally {
+                if (fileInput) fileInput.value = '';
+            }
+        }
+
+        // =========================================================================
+        // 2. PARSING SQLITE DATABASE (afias6log)
+        // =========================================================================
+        function parseSqliteDatabase(uint8Array, fileName) {
+            if (!SQL) {
+                throw new Error("Engine SQLite belum siap (pastikan koneksi internet aktif saat pertama membuka file HTML ini, atau gunakan file .xlsx/.csv hasil Save As Bio Insight).");
+            }
+
+            const db = new SQL.Database(uint8Array);
+            const tablesRes = db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';");
+            if (!tablesRes || tablesRes.length === 0) {
+                db.close();
+                throw new Error("Database SQLite kosong atau tidak memiliki tabel data.");
+            }
+
+            const tableNames = tablesRes[0].values.map(row => row[0]);
+            const targetTable = tableNames.find(t => t.toLowerCase() === 'afias6log') ||
+                                tableNames.find(t => t.toLowerCase().includes('log')) ||
+                                tableNames[0];
+
+            const queryRes = db.exec(`SELECT * FROM "${targetTable}"`);
+            db.close();
+
+            if (!queryRes || queryRes.length === 0) {
+                throw new Error(`Tabel "${targetTable}" tidak memiliki baris data.`);
+            }
+
+            const columns = queryRes[0].columns;
+            const rows = queryRes[0].values;
+
+            const normalized = rows.map((rowArr, idx) => {
+                const rowObj = {};
+                columns.forEach((col, cIdx) => {
+                    rowObj[col.toLowerCase()] = rowArr[cIdx];
+                });
+                return normalizeAfiasRecord(rowObj, idx + 1);
+            });
+
+            onDataLoaded(normalized, fileName, `SQLite DB (Tabel: ${targetTable})`);
+        }
+
+        // =========================================================================
+        // 3. PARSING EXCEL / CSV EXPORT DARI BIO INSIGHT
+        // =========================================================================
+        function parseSpreadsheetFile(arrayBuffer, fileName) {
+            if (typeof XLSX === 'undefined') {
+                throw new Error("Library Excel (SheetJS) gagal dimuat. Periksa koneksi internet Anda.");
+            }
+
+            const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+            const firstSheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[firstSheetName];
+
+            // Deteksi baris header otomatis (bisa di baris 1 atau baris 3 jika ada judul di baris 2)
+            const rawGrid = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: "" });
+            let headerRowIndex = 0;
+            for (let r = 0; r < Math.min(rawGrid.length, 10); r++) {
+                const rowCells = rawGrid[r].map(c => String(c).trim().toLowerCase());
+                if (rowCells.includes('time') && (rowCells.includes('item') || rowCells.includes('pid'))) {
+                    headerRowIndex = r;
+                    break;
+                }
+            }
+
+            const jsonRows = XLSX.utils.sheet_to_json(worksheet, { range: headerRowIndex, defval: "" });
+            if (!jsonRows || jsonRows.length === 0) {
+                throw new Error("File Excel/CSV kosong atau format kolom tidak dikenali.");
+            }
+
+            const normalized = [];
+            jsonRows.forEach((row) => {
+                const lowerRow = {};
+                Object.keys(row).forEach(k => {
+                    lowerRow[k.trim().toLowerCase()] = row[k];
+                });
+
+                const hasItem = String(lowerRow.item ?? lowerRow.parameter ?? lowerRow.test_item ?? '').trim();
+                const hasTime = String(lowerRow.time ?? lowerRow.mtime ?? lowerRow.stime ?? '').trim();
+                if (!hasItem && !hasTime) return;
+
+                normalized.push(normalizeAfiasRecord(lowerRow, normalized.length + 1));
+            });
+
+            if (normalized.length === 0) {
+                throw new Error("Tidak ditemukan baris pemeriksaan yang valid di dalam file.");
+            }
+
+            onDataLoaded(normalized, fileName, `Spreadsheet (Sheet: ${firstSheetName})`);
+        }
+
+        // =========================================================================
+        // 4. NORMALISASI DATA & DETEKSI VALID / INVALID
+        // =========================================================================
+        function normalizeAfiasRecord(raw, fallbackIndex) {
+            const id = raw._id ?? raw['no.'] ?? raw.no ?? raw.id ?? fallbackIndex;
+            const pid = String(raw.pid ?? raw.patient_id ?? raw['patient id'] ?? '').trim();
+            const pid1 = String(raw.pid1 ?? '').trim();
+            const age = String(raw.age ?? '').trim();
+            const gender = String(raw.gender ?? '').trim();
+            const sample = String(raw.sample_t ?? raw.sample ?? raw.sample_type ?? '').trim();
+            const item = String(raw.item ?? raw.parameter ?? raw.test_item ?? 'UNKNOWN').trim();
+            const tip = String(raw.tip ?? '').trim();
+
+            let res1Raw = raw.result1 ?? raw.result ?? raw.result_1 ?? raw.value ?? '';
+            if (res1Raw === null || res1Raw === undefined) res1Raw = '';
+            res1Raw = String(res1Raw).trim();
+
+            const res2 = String(raw.result2 ?? raw.result_2 ?? '').trim();
+            const res3 = String(raw.result3 ?? raw.result_3 ?? '').trim();
+            const res4 = String(raw.result4 ?? raw.result_4 ?? '').trim();
+            const res5 = String(raw.result5 ?? raw.result_5 ?? '').trim();
+
+            const unit = String(raw.unit ?? '').trim();
+            const result1Formatted = res1Raw
+                ? (unit && !res1Raw.toLowerCase().includes(unit.toLowerCase()) ? `${res1Raw} ${unit}` : res1Raw)
+                : '';
+
+            const lotno = String(raw.lotno ?? raw.lot ?? raw.lot_no ?? '').trim();
+            const expdate = String(raw.expdate ?? raw.expiry ?? raw.exp_date ?? '').trim();
+            const userId = String(raw.user_id ?? raw['user id'] ?? raw.userid ?? 'admin').trim() || 'admin';
+            const instrumentSn = String(raw.instrument_sn ?? raw.sn ?? '').trim();
+
+            let errorCode = raw.error_code ?? raw.error ?? raw.err_code ?? '';
+            if (errorCode === null || errorCode === undefined) errorCode = '';
+            errorCode = String(errorCode).trim();
+
+            const rawTime = raw.mtime ?? raw.time ?? raw.stime ?? raw.test_time ?? '';
+            const parsedDateObj = parseAfiasTimestamp(rawTime);
+
+            const rawTestType = String(raw.test_type ?? raw.testtype ?? raw.type ?? '').toUpperCase();
+            let testType = 'GENERAL';
+            if (
+                rawTestType.includes('QC') ||
+                pid.toUpperCase().startsWith('QC') ||
+                pid.toUpperCase().includes('CONTROL') ||
+                sample.toUpperCase() === 'QC'
+            ) {
+                testType = 'QC';
+            }
+
+            // Deteksi Invalid / Error
+            const cleanErr = errorCode.toLowerCase();
+            const hasErrorCode = cleanErr !== '' && cleanErr !== '0' && cleanErr !== '00' && cleanErr !== '-' && cleanErr !== 'none' && cleanErr !== 'null';
+
+            const cleanRes = res1Raw.toLowerCase();
+            const hasInvalidResult = (
+                cleanRes === '' ||
+                cleanRes === '-' ||
+                cleanRes === 'null' ||
+                cleanRes === 'nan' ||
+                cleanRes.includes('err') ||
+                cleanRes.includes('invalid') ||
+                cleanRes.includes('fail') ||
+                cleanRes.includes('cancel')
+            );
+
+            const isInvalid = hasErrorCode || hasInvalidResult;
+
+            let displayErrorCode = errorCode;
+            if (!displayErrorCode || displayErrorCode === '0') {
+                displayErrorCode = isInvalid ? (res1Raw || 'ERR_RESULT') : '-';
+            }
+
+            let invalidReason = '-';
+            if (isInvalid) {
+                if (hasErrorCode && hasInvalidResult) {
+                    invalidReason = `Kode Error alat (${errorCode}) & hasil tidak valid (${res1Raw || 'kosong'})`;
+                } else if (hasErrorCode) {
+                    invalidReason = `Terdeteksi Error Code dari instrumen (${errorCode})`;
+                } else {
+                    invalidReason = `Hasil pembacaan tidak valid / gagal (${res1Raw || 'kosong'})`;
+                }
+            }
+
+            return {
+                id,
+                pid: pid || '-',
+                pid1,
+                age,
+                gender,
+                sample: sample || '-',
+                item: item || 'UNKNOWN',
+                tip,
+                result1: result1Formatted || (isInvalid ? (res1Raw || 'Err') : ''),
+                result2: res2,
+                result3: res3,
+                result4: res4,
+                result5: res5,
+                unit,
+                resultWithUnit: result1Formatted || '-',
+                lotno: lotno || '-',
+                expdate,
+                userId,
+                instrumentSn,
+                errorCode: displayErrorCode,
+                rawErrorCode: errorCode,
+                invalidReason,
+                isInvalid,
+                status: isInvalid ? 'INVALID' : 'VALID',
+                testType,
+                dateObj: parsedDateObj,
+                dateStr: parsedDateObj ? formatDateYMD(parsedDateObj) : '',
+                displayTime: parsedDateObj ? formatDisplayDateTime(parsedDateObj) : String(rawTime || '-')
+            };
+        }
+
+        function parseAfiasTimestamp(val) {
+            if (val === null || val === undefined || val === '') return null;
+
+            if (typeof val === 'number' || /^\d+(\.\d+)?$/.test(String(val).trim())) {
+                let num = Number(val);
+                if (num > 0) {
+                    if (num < 100000000000) num = num * 1000;
+                    const d = new Date(num);
+                    if (!isNaN(d.getTime()) && d.getFullYear() >= 2000 && d.getFullYear() <= 2100) {
+                        return d;
+                    }
+                }
+            }
+
+            let str = String(val).trim().replace(/\s*\/\s*/g, ' ');
+
+            const isoMatch = str.match(/^(\d{4})[-.](\d{1,2})[-.](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+            if (isoMatch) {
+                const [, y, m, d, hh = '00', mm = '00', ss = '00'] = isoMatch;
+                return new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss));
+            }
+
+            const dmyMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+            if (dmyMatch) {
+                const [, d, m, y, hh = '00', mm = '00', ss = '00'] = dmyMatch;
+                return new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss));
+            }
+
+            const fallback = new Date(str);
+            return isNaN(fallback.getTime()) ? null : fallback;
+        }
+
+        function formatDateYMD(d) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function formatDisplayDateTime(d) {
+            const ymd = formatDateYMD(d);
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            const ss = String(d.getSeconds()).padStart(2, '0');
+            return `${ymd} / ${hh}:${mm}:${ss}`;
+        }
+
+        // =========================================================================
+        // 5. SETELAH DATA DIMUAT & PRESET BULAN
+        // =========================================================================
+        function onDataLoaded(records, fileName, sourceLabel) {
+            rawRecords = records;
+
+            const statusDot = getEl('dbStatusDot');
+            if (statusDot) statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+            setText('dbStatusText', `${records.length} Data Dimuat`);
+
+            const fileInfoBox = getEl('loadedFileInfo');
+            if (fileInfoBox) fileInfoBox.classList.remove('hidden');
+            setText('fileNameDisplay', fileName);
+            setText('fileMetaDisplay', `${records.length} records dimuat • ${sourceLabel}`);
+
+            // Isi Dropdown Parameter
+            const uniqueParams = [...new Set(records.map(r => r.item))].sort();
+            const paramSelect = getEl('filterParameter');
+            if (paramSelect) {
+                paramSelect.innerHTML = `<option value="ALL">-- Semua Parameter (${uniqueParams.length}) --</option>`;
+                uniqueParams.forEach(p => {
+                    const opt = document.createElement('option');
+                    opt.value = p;
+                    opt.textContent = p;
+                    paramSelect.appendChild(opt);
+                });
+            }
+
+            buildDynamicMonthPresets(records);
+            setAllDates(false);
+            applyFilters();
+
+            showToast(`Berhasil memuat ${records.length} data dari "${fileName}"!`, "success");
+        }
+
+        function buildDynamicMonthPresets(records) {
+            const container = getEl('monthPresetsContainer');
+            if (!container) return;
+            container.innerHTML = '';
+
+            const monthMap = new Map();
+            records.forEach(r => {
+                if (r.dateObj) {
+                    const y = r.dateObj.getFullYear();
+                    const m = r.dateObj.getMonth();
+                    const key = `${y}-${String(m + 1).padStart(2, '0')}`;
+                    if (!monthMap.has(key)) {
+                        monthMap.set(key, {
+                            year: y,
+                            month: m,
+                            label: `${MONTH_NAMES_ID[m]} ${y}`
+                        });
+                    }
+                }
+            });
+
+            [...monthMap.keys()].sort().forEach(key => {
+                const info = monthMap.get(key);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'text-xs font-bold px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:border-bio-orange hover:text-bio-orange transition cursor-pointer';
+                btn.textContent = info.label;
+                btn.onclick = () => selectMonthPreset(info.year, info.month);
+                container.appendChild(btn);
+            });
+        }
+
+        function selectMonthPreset(year, monthIndex) {
+            const firstDay = new Date(year, monthIndex, 1);
+            const lastDay = new Date(year, monthIndex + 1, 0);
+            setVal('filterStartDate', formatDateYMD(firstDay));
+            setVal('filterEndDate', formatDateYMD(lastDay));
+            onDateFilterChange();
+        }
+
+        function setAllDates(triggerFilter = true) {
+            setVal('filterStartDate', '');
+            setVal('filterEndDate', '');
+            if (triggerFilter) {
+                onDateFilterChange();
+            } else {
+                autoGenerateReportTitle();
+            }
+        }
+
+        function onDateFilterChange() {
+            autoGenerateReportTitle();
+            applyFilters();
+        }
+
+        // =========================================================================
+        // 6. AUTO-GENERATE JUDUL LAPORAN KSO
+        // =========================================================================
+        function autoGenerateReportTitle() {
+            const instrument = (getVal('inputInstrumentName', 'AFIAS').trim() || 'AFIAS 6').toUpperCase();
+            const hospital = (getVal('inputHospitalName', '').trim() || '').toUpperCase();
+            const startVal = getVal('filterStartDate', '');
+            const endVal = getVal('filterEndDate', '');
+
+            let periodLabel = 'PERIODE';
+
+            if (startVal && endVal) {
+                const d1 = new Date(startVal + 'T00:00:00');
+                const d2 = new Date(endVal + 'T00:00:00');
+                if (d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth()) {
+                    periodLabel = `PERIODE ${MONTH_NAMES_ID[d1.getMonth()]} ${d1.getFullYear()}`;
+                } else {
+                    periodLabel = `PERIODE ${formatIndoShortDate(d1)} S/D ${formatIndoShortDate(d2)}`;
+                }
+            } else if (startVal) {
+                periodLabel = `PERIODE MULAI ${formatIndoShortDate(new Date(startVal + 'T00:00:00'))}`;
+            } else if (endVal) {
+                periodLabel = `PERIODE S/D ${formatIndoShortDate(new Date(endVal + 'T00:00:00'))}`;
+            } else if (rawRecords.length > 0) {
+                const validDates = rawRecords.filter(r => r.dateObj).map(r => r.dateObj);
+                if (validDates.length > 0) {
+                    const minD = new Date(Math.min(...validDates));
+                    const maxD = new Date(Math.max(...validDates));
+                    if (minD.getFullYear() === maxD.getFullYear() && minD.getMonth() === maxD.getMonth()) {
+                        periodLabel = `PERIODE ${MONTH_NAMES_ID[minD.getMonth()]} ${minD.getFullYear()}`;
+                    } else {
+                        periodLabel = `PERIODE ${formatIndoShortDate(minD)} S/D ${formatIndoShortDate(maxD)}`;
+                    }
+                } else {
+                    periodLabel = 'SEMUA PERIODE';
+                }
+            }
+
+            if (!isManualTitle) {
+                const generatedTitle = `DATA KSO ${instrument} ${hospital} ${periodLabel}`.replace(/\s+/g, ' ').trim();
+                setVal('inputReportTitle', generatedTitle);
+            }
+        }
+
+        function formatIndoShortDate(d) {
+            const day = String(d.getDate()).padStart(2, '0');
+            const month = MONTH_NAMES_ID[d.getMonth()];
+            const year = d.getFullYear();
+            return `${day} ${month} ${year}`;
+        }
+
+        function onManualTitleEdit() {
+            isManualTitle = true;
+        }
+
+        function resetManualTitleLock() {
+            isManualTitle = false;
+            autoGenerateReportTitle();
+            showToast("Judul laporan disinkronkan ulang secara otomatis.", "info");
+        }
+
+        // =========================================================================
+        // 7. FILTERING & AGREGASI DATA KSO
+        // =========================================================================
+        function setTestTypeFilter(type) {
+            currentTestType = type;
+            ['ALL', 'GENERAL', 'QC'].forEach(t => {
+                const btn = getEl(`btnType${t}`);
+                if (!btn) return;
+                if (t === type) {
+                    btn.className = 'py-1.5 px-2 rounded-lg bg-white text-bio-orange shadow-xs transition cursor-pointer font-extrabold';
+                } else {
+                    btn.className = 'py-1.5 px-2 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer font-bold';
+                }
+            });
+            applyFilters();
+        }
+
+        function setStatusFilter(status) {
+            currentStatusFilter = status;
+            ['ALL', 'VALID', 'INVALID'].forEach(s => {
+                const btn = getEl(`tabStatus${s}`);
+                if (!btn) return;
+                if (s === status) {
+                    btn.className = 'px-3 py-1 rounded-lg bg-white text-slate-900 font-bold shadow-xs transition cursor-pointer';
+                } else {
+                    btn.className = 'px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer font-semibold';
+                }
+            });
+            currentPage = 1;
+            renderDetailTable();
+        }
+
+        function applyFilters() {
+            const startDate = getVal('filterStartDate', '');
+            const endDate = getVal('filterEndDate', '');
+            const selectedParam = getVal('filterParameter', 'ALL');
+            const searchQuery = getVal('filterSearch', '').trim().toLowerCase();
+
+            filteredRecords = rawRecords.filter(rec => {
+                if (startDate && rec.dateStr && rec.dateStr < startDate) return false;
+                if (endDate && rec.dateStr && rec.dateStr > endDate) return false;
+                if ((startDate || endDate) && !rec.dateStr) return false;
+
+                if (currentTestType !== 'ALL' && rec.testType !== currentTestType) return false;
+                if (selectedParam !== 'ALL' && rec.item !== selectedParam) return false;
+
+                if (searchQuery) {
+                    const matchPid = rec.pid.toLowerCase().includes(searchQuery);
+                    const matchLot = rec.lotno.toLowerCase().includes(searchQuery);
+                    const matchItem = rec.item.toLowerCase().includes(searchQuery);
+                    if (!matchPid && !matchLot && !matchItem) return false;
+                }
+
+                return true;
+            });
+
+            currentPage = 1;
+            calculateKsoSummary();
+            renderSummaryCards();
+            renderParamSummaryTable();
+            renderInvalidDetailTable();
+            renderDetailTable();
+        }
+
+        function calculateKsoSummary() {
+            const map = new Map();
+
+            filteredRecords.forEach(rec => {
+                const key = rec.item;
+                if (!map.has(key)) {
+                    map.set(key, {
+                        parameter: key,
+                        samples: new Set(),
+                        total: 0,
+                        valid: 0,
+                        invalid: 0
+                    });
+                }
+                const entry = map.get(key);
+                if (rec.sample && rec.sample !== '-') {
+                    entry.samples.add(rec.sample);
+                }
+                entry.total += 1;
+                if (rec.isInvalid) {
+                    entry.invalid += 1;
+                } else {
+                    entry.valid += 1;
+                }
+            });
+
+            paramSummaryList = [...map.values()].map(entry => {
+                const sampleList = entry.samples.size > 0 ? [...entry.samples].join(', ') : '-';
+                const noteText = entry.invalid > 0
+                    ? `${entry.valid} Valid, ${entry.invalid} Invalid (Klaim KSO)`
+                    : '100% Valid';
+                return {
+                    parameter: entry.parameter,
+                    sampleTypes: sampleList,
+                    total: entry.total,
+                    valid: entry.valid,
+                    invalid: entry.invalid,
+                    keterangan: noteText
+                };
+            }).sort((a, b) => b.total - a.total);
+        }
+
+        // =========================================================================
+        // 8. RENDER UI (KARTU KPI, TABEL REKAP, TABEL INVALID, TABEL DETAIL)
+        // =========================================================================
+        function renderSummaryCards() {
+            const total = filteredRecords.length;
+            const invalid = filteredRecords.filter(r => r.isInvalid).length;
+            const valid = total - invalid;
+            const paramCount = paramSummaryList.length;
+
+            const validPct = total > 0 ? ((valid / total) * 100).toFixed(1) : '0';
+            const invalidPct = total > 0 ? ((invalid / total) * 100).toFixed(1) : '0';
+
+            setText('statTotalTest', total.toLocaleString('id-ID'));
+            setText('statTotalValid', valid.toLocaleString('id-ID'));
+            setText('statValidPercent', `${validPct}% tes berhasil`);
+
+            setText('statTotalInvalid', invalid.toLocaleString('id-ID'));
+            setText('statInvalidPercent', `${invalidPct}% error / invalid`);
+
+            setText('statTotalParams', paramCount.toLocaleString('id-ID'));
+        }
+
+        function renderParamSummaryTable() {
+            const tbody = getEl('paramSummaryBody');
+            const tfoot = getEl('paramSummaryFoot');
+            if (!tbody) return;
+
+            setText('summaryBadgeCount', `${paramSummaryList.length} Parameter`);
+
+            if (paramSummaryList.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8" class="py-10 text-center text-slate-400">
+                            <p class="text-sm font-semibold text-slate-500">Tidak ada parameter ditemukan pada periode/filter ini.</p>
+                        </td>
+                    </tr>
+                `;
+                if (tfoot) tfoot.classList.add('hidden');
+                return;
+            }
+
+            let grandTotal = 0;
+            let grandValid = 0;
+            let grandInvalid = 0;
+
+            tbody.innerHTML = paramSummaryList.map((item, idx) => {
+                grandTotal += item.total;
+                grandValid += item.valid;
+                grandInvalid += item.invalid;
+
+                const validRate = item.total > 0 ? ((item.valid / item.total) * 100).toFixed(1) : '0.0';
+
+                return `
+                    <tr class="hover:bg-orange-50/40 transition">
+                        <td class="py-3 px-4 text-center font-medium text-slate-500">${idx + 1}</td>
+                        <td class="py-3 px-4 font-bold text-slate-900">
+                            <span class="inline-flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-bio-orange"></span>
+                                ${escapeHtml(item.parameter)}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-xs font-semibold text-slate-600">${escapeHtml(item.sampleTypes)}</td>
+                        <td class="py-3 px-4 text-center font-extrabold text-slate-900">${item.total.toLocaleString('id-ID')}</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                ${item.valid.toLocaleString('id-ID')}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            ${item.invalid > 0
+                                ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">${item.invalid.toLocaleString('id-ID')}</span>`
+                                : `<span class="text-slate-400 font-medium">0</span>`
+                            }
+                        </td>
+                        <td class="py-3 px-4 text-right">
+                            <div class="inline-flex items-center gap-2">
+                                <div class="w-14 h-1.5 bg-slate-200 rounded-full overflow-hidden hidden sm:block">
+                                    <div class="h-full bg-emerald-500 rounded-full" style="width: ${validRate}%"></div>
+                                </div>
+                                <span class="text-xs font-semibold text-slate-700">${validRate}%</span>
+                            </div>
+                        </td>
+                        <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(item.keterangan)}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const overallRate = grandTotal > 0 ? ((grandValid / grandTotal) * 100).toFixed(1) : '0.0';
+            setText('footTotalTest', grandTotal.toLocaleString('id-ID'));
+            setText('footTotalValid', grandValid.toLocaleString('id-ID'));
+            setText('footTotalInvalid', grandInvalid.toLocaleString('id-ID'));
+            setText('footValidRate', `${overallRate}%`);
+            setText('footKeterangan', `${grandValid} Valid / ${grandInvalid} Invalid`);
+            if (tfoot) tfoot.classList.remove('hidden');
+        }
+
+        function renderInvalidDetailTable() {
+            const tbody = getEl('invalidDetailBody');
+            if (!tbody) return;
+
+            const invalidList = filteredRecords.filter(r => r.isInvalid);
+            setText('invalidBadgeCount', `${invalidList.length} Data Invalid`);
+
+            if (invalidList.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8" class="py-8 text-center text-emerald-700 bg-emerald-50/40 font-semibold text-xs">
+                            0 Data Invalid / Semua Pemeriksaan Valid
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = invalidList.map((rec, idx) => `
+                <tr class="bg-rose-50/30 hover:bg-rose-50/80 transition">
+                    <td class="py-2.5 px-3.5 text-center font-medium text-slate-600">${idx + 1}</td>
+                    <td class="py-2.5 px-3.5 whitespace-nowrap font-mono text-xs text-slate-700">${escapeHtml(rec.displayTime)}</td>
+                    <td class="py-2.5 px-3.5 whitespace-nowrap font-bold text-slate-800">${escapeHtml(rec.pid)}</td>
+                    <td class="py-2.5 px-3.5 whitespace-nowrap font-bold text-slate-900">${escapeHtml(rec.item)}</td>
+                    <td class="py-2.5 px-3.5 whitespace-nowrap font-bold text-rose-600">${escapeHtml(rec.resultWithUnit)}</td>
+                    <td class="py-2.5 px-3.5 whitespace-nowrap font-mono text-xs font-bold text-rose-700">${escapeHtml(rec.errorCode)}</td>
+                    <td class="py-2.5 px-3.5 whitespace-nowrap font-mono text-xs text-slate-600">${escapeHtml(rec.lotno)}</td>
+                    <td class="py-2.5 px-3.5 text-xs text-slate-700">${escapeHtml(rec.invalidReason)}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderDetailTable() {
+            const tbody = getEl('detailTableBody');
+            if (!tbody) return;
+
+            const displayList = filteredRecords.filter(r => {
+                if (currentStatusFilter === 'VALID') return !r.isInvalid;
+                if (currentStatusFilter === 'INVALID') return r.isInvalid;
+                return true;
+            });
+
+            const totalItems = displayList.length;
+            setText('detailShowingCount', totalItems.toLocaleString('id-ID'));
+
+            const btnPrev = getEl('btnPrevPage');
+            const btnNext = getEl('btnNextPage');
+
+            if (totalItems === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="19" class="py-12 text-center text-slate-400">
+                            Tidak ada data log pemeriksaan yang sesuai dengan filter.
+                        </td>
+                    </tr>
+                `;
+                setText('paginationInfo', 'Menampilkan 0 - 0 dari 0 data');
+                setText('pageIndicator', 'Hal 1');
+                if (btnPrev) btnPrev.disabled = true;
+                if (btnNext) btnNext.disabled = true;
+                return;
+            }
+
+            const totalPages = Math.ceil(totalItems / rowsPerPage);
+            if (currentPage > totalPages) currentPage = totalPages;
+
+            const startIdx = (currentPage - 1) * rowsPerPage;
+            const endIdx = Math.min(startIdx + rowsPerPage, totalItems);
+            const pageSlice = displayList.slice(startIdx, endIdx);
+
+            tbody.innerHTML = pageSlice.map((rec, i) => {
+                const rowNumber = startIdx + i + 1;
+                const rowBg = rec.isInvalid ? 'bg-rose-50/40 hover:bg-rose-50/80' : 'hover:bg-orange-50/40';
+
+                return `
+                    <tr class="${rowBg} transition">
+                        <td class="py-2.5 px-3 text-center text-slate-600 font-medium">${rowNumber}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-700 font-mono text-xs">${escapeHtml(rec.displayTime)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center font-semibold text-slate-800">
+                            ${escapeHtml(rec.pid === '-' ? '' : rec.pid)}
+                            ${rec.testType === 'QC' ? '<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700">QC</span>' : ''}
+                        </td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-500 text-xs">${escapeHtml(rec.pid1)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-500 text-xs">${escapeHtml(rec.age)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-500 text-xs">${escapeHtml(rec.gender)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-700">${escapeHtml(rec.sample === '-' ? '' : rec.sample)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center font-bold text-slate-900">${escapeHtml(rec.item)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-500 text-xs">${escapeHtml(rec.tip)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-700 font-mono text-xs">${escapeHtml(rec.lotno === '-' ? '' : rec.lotno)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-700 font-mono text-xs">${escapeHtml(rec.expdate)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center font-semibold ${rec.isInvalid ? 'text-rose-600' : 'text-slate-900'}">${escapeHtml(rec.result1)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-500 text-xs">${escapeHtml(rec.result2)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-500 text-xs">${escapeHtml(rec.result3)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-500 text-xs">${escapeHtml(rec.result4)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-500 text-xs">${escapeHtml(rec.result5)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-600 text-xs">${escapeHtml(rec.userId)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap text-center text-slate-600 font-mono text-xs">${escapeHtml(rec.instrumentSn)}</td>
+                        <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                            ${rec.isInvalid
+                                ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200">INVALID</span>`
+                                : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">VALID</span>`
+                            }
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            setText('paginationInfo', `Menampilkan ${startIdx + 1} - ${endIdx} dari ${totalItems.toLocaleString('id-ID')} data`);
+            setText('pageIndicator', `Hal ${currentPage} / ${totalPages}`);
+            if (btnPrev) btnPrev.disabled = currentPage <= 1;
+            if (btnNext) btnNext.disabled = currentPage >= totalPages;
+        }
+
+        function changePage(delta) {
+            currentPage += delta;
+            renderDetailTable();
+        }
+
+        // =========================================================================
+        // 9. EXPORT LAPORAN KSO KE EXCEL (.XLSX) PERSIS SESUAI REFERENSI:
+        //    - Sheet utama bernama: "table"
+        //    - Baris 1: Kosong
+        //    - Baris 2 (A2:R2): Judul Laporan KSO (huruf kapital tebal, merge & center)
+        //    - Baris 3 (A3:R3): Header 18 Kolom Bio Insight (No. s/d SN)
+        //    - Baris 4 dst. (A..R): Data log pemeriksaan ber-border tipis
+        //    - Sisi Kanan (Mulai Kolom T, dipisahkan 1 kolom kosong S):
+        //        * T2:Y2: "REKAPITULASI DATA KSO PER PARAMETER"
+        //        * T3:Y3: Header ("No.", "Parameter (Item)", "Sample", "Total Test", "Valid", "Invalid / Error")
+        //        * T4..: Daftar parameter + baris "GRAND TOTAL" di bagian bawah rekap
+        //        * Jarak 2 baris kosong di bawah GRAND TOTAL, lalu tabel kedua di kanan (T..:Z..):
+        //          Judul "RINCIAN DATA INVALID / ERROR (KLAIM REAGEN)", Header ("No.", "Time", "PID", "Item", "Lot", "Error / Result", "Keterangan")
+        // =========================================================================
+        function exportToExcel() {
+            if (filteredRecords.length === 0) {
+                showToast("Belum ada data untuk diekspor! Silakan unggah file data atau klik 'Load Data Simulasi (Demo)'.", "error");
+                return;
+            }
+
+            if (typeof XLSX === 'undefined') {
+                showToast("Library Excel (SheetJS) tidak tersedia. Periksa koneksi internet Anda.", "error");
+                return;
+            }
+
+            try {
+                const wb = XLSX.utils.book_new();
+                const reportTitle = (getVal('inputReportTitle', 'DATA KSO AFIAS 6').trim() || 'DATA KSO AFIAS 6').toUpperCase();
+                const invalidRecords = filteredRecords.filter(r => r.isInvalid);
+                const totalAll = filteredRecords.length;
+                const invalidAll = invalidRecords.length;
+                const validAll = totalAll - invalidAll;
+
+                const thinBorder = {
+                    top: { style: "thin", color: { rgb: "000000" } },
+                    bottom: { style: "thin", color: { rgb: "000000" } },
+                    left: { style: "thin", color: { rgb: "000000" } },
+                    right: { style: "thin", color: { rgb: "000000" } }
+                };
+
+                const titleStyle = {
+                    font: { name: "Calibri", sz: 13, bold: true, color: { rgb: "000000" } },
+                    alignment: { horizontal: "center", vertical: "center" }
+                };
+
+                const leftHeaderStyle = {
+                    font: { name: "Calibri", sz: 11, bold: false, color: { rgb: "000000" } },
+                    alignment: { horizontal: "center", vertical: "center" },
+                    border: thinBorder
+                };
+
+                const leftDataStyle = {
+                    font: { name: "Calibri", sz: 11, color: { rgb: "000000" } },
+                    alignment: { horizontal: "center", vertical: "center" },
+                    border: thinBorder
+                };
+
+                const leftDataInvalidStyle = {
+                    font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "BE123C" } },
+                    fill: { fgColor: { rgb: "FFF1F2" } },
+                    alignment: { horizontal: "center", vertical: "center" },
+                    border: thinBorder
+                };
+
+                const rightSectionTitleStyle = {
+                    font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "000000" } },
+                    fill: { fgColor: { rgb: "F1F5F9" } },
+                    alignment: { horizontal: "center", vertical: "center" },
+                    border: thinBorder
+                };
+
+                const rightHeaderStyle = {
+                    font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "000000" } },
+                    fill: { fgColor: { rgb: "F8FAFC" } },
+                    alignment: { horizontal: "center", vertical: "center" },
+                    border: thinBorder
+                };
+
+                const rightGrandTotalStyle = {
+                    font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "000000" } },
+                    fill: { fgColor: { rgb: "E2E8F0" } },
+                    alignment: { horizontal: "center", vertical: "center" },
+                    border: thinBorder
+                };
+
+                const invalidSectionTitleStyle = {
+                    font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "9F1239" } },
+                    fill: { fgColor: { rgb: "FFE4E6" } },
+                    alignment: { horizontal: "center", vertical: "center" },
+                    border: thinBorder
+                };
+
+                const invalidHeaderStyle = {
+                    font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "881337" } },
+                    fill: { fgColor: { rgb: "FFF1F2" } },
+                    alignment: { horizontal: "center", vertical: "center" },
+                    border: thinBorder
+                };
+
+                const ws = {};
+                let maxRowIdx = 0;
+                let maxColIdx = 25; // Kolom Z (index 25)
+
+                function setCell(r, c, value, style, formula = null) {
+                    const addr = XLSX.utils.encode_cell({ r, c });
+                    const cellObj = {
+                        v: value,
+                        t: typeof value === 'number' ? 'n' : 's',
+                        s: style
+                    };
+                    if (formula) {
+                        cellObj.f = formula;
+                    }
+                    ws[addr] = cellObj;
+                    if (r > maxRowIdx) maxRowIdx = r;
+                    if (c > maxColIdx) maxColIdx = c;
+                }
+
+                // =================================================================
+                // BAGIAN KIRI (KOLOM A - R): LOG DATA UTAMA
+                // =================================================================
+                // Baris 2 (index 1): Judul Laporan KSO di A2:R2
+                for (let c = 0; c <= 17; c++) {
+                    setCell(1, c, c === 0 ? reportTitle : "", titleStyle);
+                }
+
+                // Baris 3 (index 2): Header 18 Kolom (A3:R3)
+                const leftHeaders = [
+                    "No.", "Time", "PID", "PID1", "Age", "Gender",
+                    "Sample", "Item", "Tip", "Lot", "Expiry",
+                    "Result1", "Result2", "Result3", "Result4", "Result5",
+                    "User ID", "SN"
+                ];
+                leftHeaders.forEach((h, cIdx) => {
+                    setCell(2, cIdx, h, leftHeaderStyle);
+                });
+
+                // Baris 4 dst. (index 3..): Data Pemeriksaan Terfilter
+                filteredRecords.forEach((rec, idx) => {
+                    const r = 3 + idx;
+                    const rowStyle = rec.isInvalid ? leftDataInvalidStyle : leftDataStyle;
+                    const rowValues = [
+                        idx + 1,
+                        rec.displayTime,
+                        rec.pid === '-' ? '' : rec.pid,
+                        rec.pid1 || '',
+                        rec.age || '',
+                        rec.gender || '',
+                        rec.sample === '-' ? '' : rec.sample,
+                        rec.item,
+                        rec.tip || '',
+                        rec.lotno === '-' ? '' : rec.lotno,
+                        rec.expdate || '',
+                        rec.result1 || '',
+                        rec.result2 || '',
+                        rec.result3 || '',
+                        rec.result4 || '',
+                        rec.result5 || '',
+                        rec.userId || 'admin',
+                        rec.instrumentSn || ''
+                    ];
+                    rowValues.forEach((val, cIdx) => {
+                        setCell(r, cIdx, val, rowStyle);
+                    });
+                });
+
+                // =================================================================
+                // BAGIAN KANAN ATAS (KOLOM T - Y): REKAP PARAMETER + GRAND TOTAL
+                // =================================================================
+                const rightStartCol = 19; // Kolom T (Kolom S = index 18 dikosongkan sebagai pemisah)
+
+                // T2:Y2: Judul Rekap Parameter
+                for (let c = rightStartCol; c <= rightStartCol + 5; c++) {
+                    setCell(1, c, c === rightStartCol ? "REKAPITULASI DATA KSO PER PARAMETER" : "", rightSectionTitleStyle);
+                }
+
+                // T3:Y3: Header Rekap Parameter
+                const summaryHeaders = ["No.", "Parameter (Item)", "Sample", "Total Test", "Valid", "Invalid / Error"];
+                summaryHeaders.forEach((h, offset) => {
+                    setCell(2, rightStartCol + offset, h, rightHeaderStyle);
+                });
+
+                // T4 dst.: Daftar Parameter Unik
+                paramSummaryList.forEach((p, idx) => {
+                    const r = 3 + idx;
+                    setCell(r, rightStartCol + 0, idx + 1, leftDataStyle);
+                    setCell(r, rightStartCol + 1, p.parameter, {
+                        ...leftDataStyle,
+                        font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "000000" } },
+                        alignment: { horizontal: "left", vertical: "center" }
+                    });
+                    setCell(r, rightStartCol + 2, p.sampleTypes, leftDataStyle);
+                    setCell(r, rightStartCol + 3, p.total, {
+                        ...leftDataStyle,
+                        font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "000000" } }
+                    });
+                    setCell(r, rightStartCol + 4, p.valid, {
+                        ...leftDataStyle,
+                        font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "047857" } }
+                    });
+                    setCell(r, rightStartCol + 5, p.invalid, {
+                        ...leftDataStyle,
+                        font: { name: "Calibri", sz: 11, bold: p.invalid > 0, color: { rgb: p.invalid > 0 ? "BE123C" : "000000" } }
+                    });
+                });
+
+                // Baris GRAND TOTAL di bawah daftar parameter
+                const grandTotalRowIdx = 3 + paramSummaryList.length;
+                const firstSummaryExcelRow = 4;
+                const lastSummaryExcelRow = 3 + paramSummaryList.length;
+
+                setCell(grandTotalRowIdx, rightStartCol + 0, "", rightGrandTotalStyle);
+                setCell(grandTotalRowIdx, rightStartCol + 1, "GRAND TOTAL", rightGrandTotalStyle);
+                setCell(grandTotalRowIdx, rightStartCol + 2, "", rightGrandTotalStyle);
+                setCell(
+                    grandTotalRowIdx,
+                    rightStartCol + 3,
+                    totalAll,
+                    rightGrandTotalStyle,
+                    paramSummaryList.length > 0 ? `SUM(W${firstSummaryExcelRow}:W${lastSummaryExcelRow})` : null
+                );
+                setCell(
+                    grandTotalRowIdx,
+                    rightStartCol + 4,
+                    validAll,
+                    { ...rightGrandTotalStyle, font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "047857" } } },
+                    paramSummaryList.length > 0 ? `SUM(X${firstSummaryExcelRow}:X${lastSummaryExcelRow})` : null
+                );
+                setCell(
+                    grandTotalRowIdx,
+                    rightStartCol + 5,
+                    invalidAll,
+                    { ...rightGrandTotalStyle, font: { name: "Calibri", sz: 11, bold: true, color: { rgb: invalidAll > 0 ? "BE123C" : "000000" } } },
+                    paramSummaryList.length > 0 ? `SUM(Y${firstSummaryExcelRow}:Y${lastSummaryExcelRow})` : null
+                );
+
+                // =================================================================
+                // BAGIAN KANAN BAWAH (KOLOM T - Z): RINCIAN DATA INVALID / ERROR
+                // =================================================================
+                const invalidStartRow = grandTotalRowIdx + 3; // Jarak 2 baris kosong di bawah GRAND TOTAL
+
+                // Judul Blok Invalid di T..:Z..
+                for (let c = rightStartCol; c <= rightStartCol + 6; c++) {
+                    setCell(invalidStartRow, c, c === rightStartCol ? "RINCIAN DATA INVALID / ERROR (KLAIM REAGEN)" : "", invalidSectionTitleStyle);
+                }
+
+                // Header Tabel Invalid ("No.", "Time", "PID", "Item", "Lot", "Error / Result", "Keterangan")
+                const invalidHeaders = ["No.", "Time", "PID", "Item", "Lot", "Error / Result", "Keterangan"];
+                invalidHeaders.forEach((h, offset) => {
+                    setCell(invalidStartRow + 1, rightStartCol + offset, h, invalidHeaderStyle);
+                });
+
+                if (invalidRecords.length === 0) {
+                    const emptyRowIdx = invalidStartRow + 2;
+                    for (let c = rightStartCol; c <= rightStartCol + 6; c++) {
+                        setCell(emptyRowIdx, c, c === rightStartCol ? "Tidak ada data invalid / error" : "", {
+                            ...leftDataStyle,
+                            font: { name: "Calibri", sz: 11, italic: true, color: { rgb: "047857" } }
+                        });
+                    }
+                } else {
+                    invalidRecords.forEach((rec, idx) => {
+                        const r = invalidStartRow + 2 + idx;
+                        const errDisplay = rec.rawErrorCode && rec.rawErrorCode !== '0'
+                            ? `${rec.result1 || 'Err'} (${rec.rawErrorCode})`
+                            : (rec.result1 || rec.errorCode);
+
+                        setCell(r, rightStartCol + 0, idx + 1, leftDataStyle);
+                        setCell(r, rightStartCol + 1, rec.displayTime, leftDataStyle);
+                        setCell(r, rightStartCol + 2, rec.pid === '-' ? '' : rec.pid, leftDataStyle);
+                        setCell(r, rightStartCol + 3, rec.item, {
+                            ...leftDataStyle,
+                            font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "000000" } }
+                        });
+                        setCell(r, rightStartCol + 4, rec.lotno === '-' ? '' : rec.lotno, leftDataStyle);
+                        setCell(r, rightStartCol + 5, errDisplay, {
+                            ...leftDataStyle,
+                            font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "BE123C" } }
+                        });
+                        setCell(r, rightStartCol + 6, rec.invalidReason, {
+                            ...leftDataStyle,
+                            alignment: { horizontal: "left", vertical: "center" }
+                        });
+                    });
+                }
+
+                // =================================================================
+                // KONFIGURASI RANGE, MERGES, TINGGI BARIS & LEBAR KOLOM SHEET "table"
+                // =================================================================
+                ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxRowIdx, c: maxColIdx } });
+
+                const merges = [
+                    // Judul Utama Kiri (A2:R2)
+                    { s: { r: 1, c: 0 }, e: { r: 1, c: 17 } },
+                    // Judul Rekap Kanan (T2:Y2)
+                    { s: { r: 1, c: rightStartCol }, e: { r: 1, c: rightStartCol + 5 } },
+                    // Merge "GRAND TOTAL" pada kolom T..U
+                    { s: { r: grandTotalRowIdx, c: rightStartCol }, e: { r: grandTotalRowIdx, c: rightStartCol + 1 } },
+                    // Judul Rincian Invalid Kanan (T..:Z..)
+                    { s: { r: invalidStartRow, c: rightStartCol }, e: { r: invalidStartRow, c: rightStartCol + 6 } }
+                ];
+
+                if (invalidRecords.length === 0) {
+                    merges.push({
+                        s: { r: invalidStartRow + 2, c: rightStartCol },
+                        e: { r: invalidStartRow + 2, c: rightStartCol + 6 }
+                    });
+                }
+                ws['!merges'] = merges;
+
+                ws['!rows'] = [
+                    { hpt: 18 }, // Baris 1 kosong
+                    { hpt: 28 }, // Baris 2 Judul Utama
+                    { hpt: 22 }  // Baris 3 Header Kolom
+                ];
+
+                ws['!cols'] = [
+                    { wch: 6 },  // A: No.
+                    { wch: 21 }, // B: Time
+                    { wch: 15 }, // C: PID
+                    { wch: 8 },  // D: PID1
+                    { wch: 6 },  // E: Age
+                    { wch: 8 },  // F: Gender
+                    { wch: 10 }, // G: Sample
+                    { wch: 14 }, // H: Item
+                    { wch: 6 },  // I: Tip
+                    { wch: 13 }, // J: Lot
+                    { wch: 12 }, // K: Expiry
+                    { wch: 15 }, // L: Result1
+                    { wch: 9 },  // M: Result2
+                    { wch: 9 },  // N: Result3
+                    { wch: 9 },  // O: Result4
+                    { wch: 9 },  // P: Result5
+                    { wch: 10 }, // Q: User ID
+                    { wch: 15 }, // R: SN
+                    { wch: 4 },  // S: Kolom pemisah kosong
+                    { wch: 6 },  // T: No. (Kanan)
+                    { wch: 21 }, // U: Parameter / Time
+                    { wch: 15 }, // V: Sample / PID
+                    { wch: 15 }, // W: Total Test / Item
+                    { wch: 15 }, // X: Valid / Lot
+                    { wch: 20 }, // Y: Invalid / Error / Result
+                    { wch: 36 }  // Z: Keterangan Invalid
+                ];
+
+                XLSX.utils.book_append_sheet(wb, ws, "table");
+
+                const safeFileName = reportTitle
+                    .replace(/[^a-zA-Z0-9\s-_]/g, '')
+                    .trim()
+                    .replace(/\s+/g, '_') + '.xlsx';
+
+                XLSX.writeFile(wb, safeFileName);
+                showToast(`File Excel "${safeFileName}" (Sheet: table) berhasil diunduh!`, "success");
+            } catch (err) {
+                console.error("Gagal export Excel:", err);
+                showToast(`Gagal mengekspor Excel: ${err.message}`, "error");
+            }
+        }
+
+        // =========================================================================
+        // 10. DATA SIMULASI (DEMO) & CLEAR DATA
+        // =========================================================================
+        function loadDemoData() {
+            const demoParams = [
+                { item: 'Tn-I_Plus', sample: 'Serum', unit: 'ng/mL', min: 0.010, max: 2.682, dec: 3, lot: 'TNWEE42X', exp: '28.01.27' },
+                { item: 'HbA1c', sample: 'WB', unit: '%', min: 5.00, max: 8.53, dec: 2, lot: 'AAWGC08X', exp: '2028.03.08' },
+                { item: 'hs-CRP', sample: 'WB', unit: 'mg/L', min: 0.30, max: 18.50, dec: 2, lot: 'CRP2609B', exp: '2027.06.30' },
+                { item: 'D-Dimer', sample: 'WB', unit: 'ng/mL', min: 120, max: 2450, dec: 0, lot: 'DDM2610C', exp: '2027.07.15' }
+            ];
+
+            const sampleNames = ['maridah', 'samsudin', 'dwi', 'sudarto'];
+            const errorCodes = ['E01', 'E04', 'E12', 'E07'];
+            const generated = [];
+            let pidCounter = 260211021;
+
+            for (let i = 0; i < 100; i++) {
+                const isOct = i < 15;
+                const month = isOct ? 9 : 10; // Oktober & November 2026
+                const day = (i % 28) + 1;
+                const hour = 4 + (i % 18);
+                const minute = (i * 7) % 60;
+                const second = (i * 13) % 60;
+
+                let pIdx = 1;
+                if (i % 10 < 3) pIdx = 0;
+                else if (i % 10 < 8) pIdx = 1;
+                else if (i % 10 === 8) pIdx = 2;
+                else pIdx = 3;
+
+                const param = demoParams[pIdx];
+                const isQc = (i % 25 === 0);
+                const isErr = (i % 19 === 0);
+
+                let rawVal = (param.min + ((i * 1.37) % 1) * (param.max - param.min)).toFixed(param.dec);
+                if (param.item === 'Tn-I_Plus' && i % 5 === 1) {
+                    rawVal = '< 0.010';
+                }
+
+                const dObj = new Date(2026, month, day, hour, minute, second);
+                const pidVal = isQc
+                    ? `QC-${param.item.toUpperCase()}`
+                    : (i % 7 === 3 ? sampleNames[i % sampleNames.length] : String(pidCounter++));
+
+                generated.push(normalizeAfiasRecord({
+                    _id: i + 1,
+                    pid: pidVal,
+                    sample_t: isQc ? 'QC' : param.sample,
+                    item: param.item,
+                    result: isErr ? 'Err' : rawVal,
+                    unit: param.unit,
+                    mtime: formatDisplayDateTime(dObj),
+                    lotno: param.lot,
+                    expdate: param.exp,
+                    user_id: 'admin',
+                    instrument_sn: 'A6RVF130402',
+                    error_code: isErr ? errorCodes[i % errorCodes.length] : '0'
+                }, i + 1));
+            }
+
+            isManualTitle = false;
+            onDataLoaded(generated, "afias6_simulasi_november_2026.db", "Data Simulasi Demo");
+            selectMonthPreset(2026, 10);
+        }
+
+        function clearAllData() {
+            rawRecords = [];
+            filteredRecords = [];
+            paramSummaryList = [];
+            const fileInfo = getEl('loadedFileInfo');
+            if (fileInfo) fileInfo.classList.add('hidden');
+            const monthContainer = getEl('monthPresetsContainer');
+            if (monthContainer) monthContainer.innerHTML = '';
+            const paramSelect = getEl('filterParameter');
+            if (paramSelect) paramSelect.innerHTML = '<option value="ALL">-- Semua Parameter --</option>';
+            const statusDot = getEl('dbStatusDot');
+            if (statusDot) statusDot.className = 'w-2 h-2 rounded-full bg-amber-300 animate-pulse';
+            setText('dbStatusText', 'Siap Menerima File');
+            setVal('filterSearch', '');
+            setAllDates(false);
+            applyFilters();
+            showToast("Data berhasil direset. Silakan pilih file baru.", "info");
+        }
+
+        // =========================================================================
+        // 11. HELPER TOAST & ESCAPE HTML
+        // =========================================================================
+        function showToast(message, type = "info") {
+            const container = getEl('toastContainer');
+            if (!container) return;
+
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-emerald-900 text-white border-emerald-700',
+                error: 'bg-rose-900 text-white border-rose-700',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+            const icons = {
+                success: 'check-circle',
+                error: 'alert-octagon',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border shadow-lg text-xs font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 flex-shrink-0"></i>
+                <span class="flex-1 leading-relaxed">${escapeHtml(message)}</span>
+            `;
+
+            container.appendChild(toast);
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons({ root: toast });
+            }
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>

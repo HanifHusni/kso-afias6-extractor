@@ -92,10 +92,6 @@
                     <span class="w-2 h-2 rounded-full bg-amber-300 animate-pulse" id="dbStatusDot"></span>
                     <span id="dbStatusText">Siap Menerima File</span>
                 </span>
-                <button type="button" onclick="loadDemoData()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-bio-orange hover:bg-orange-50 active:scale-[0.99] transition shadow-sm cursor-pointer">
-                    <i data-lucide="sparkles" class="w-4 h-4"></i>
-                    <span>Load Data Simulasi (Demo)</span>
-                </button>
             </div>
         </div>
     </header>
@@ -152,7 +148,7 @@
                     </div>
                     <div class="min-w-0">
                         <p id="fileNameDisplay" class="text-sm font-extrabold text-slate-900 truncate">database.db</p>
-                        <p id="fileMetaDisplay" class="text-xs text-emerald-800 font-medium">509 records dimuat</p>
+                        <p id="fileMetaDisplay" class="text-xs text-emerald-800 font-medium">0 records dimuat</p>
                     </div>
                 </div>
                 <button type="button" onclick="clearAllData()" class="px-3.5 py-2 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer">
@@ -352,7 +348,7 @@
                                     <div class="flex flex-col items-center justify-center gap-1.5">
                                         <i data-lucide="database-zap" class="w-8 h-8 text-slate-300"></i>
                                         <p class="text-sm font-semibold text-slate-500">Belum ada data yang dimuat</p>
-                                        <p class="text-xs text-slate-400">Silakan unggah file pada <strong>Langkah 1</strong> di atas, atau klik <strong>Load Data Simulasi (Demo)</strong>.</p>
+                                        <p class="text-xs text-slate-400">Silakan unggah file data AFIAS-6 / Bio Insight pada <strong>Langkah 1</strong> di atas.</p>
                                     </div>
                                 </td>
                             </tr>
@@ -495,18 +491,17 @@
     </main>
 
     <!-- Footer -->
-    <footer class="bg-white border-t border-slate-200 py-3.5 px-6 text-center text-xs text-slate-400 mt-auto">
-        DATA KSO AFIAS-6 EXTRACTOR &bull; Pemrosesan 100% Lokal di Browser (Offline-Ready &bull; Keamanan Data Pasien Terjaga)
+    <footer class="bg-white border-t border-slate-200 py-4 px-6 text-center text-xs text-slate-400 mt-auto space-y-1">
+        <div>DATA KSO AFIAS-6 EXTRACTOR &bull; Pemrosesan 100% Lokal di Browser (Offline-Ready &bull; Keamanan Data Pasien Terjaga)</div>
+        <div class="text-slate-500 font-semibold">by Hanif Husni</div>
     </footer>
 
-    <!-- JAVASCRIPT LOGIC (AMAN DARI NULL-ERROR DOM) -->
+    <!-- JAVASCRIPT LOGIC (AMAN DARI NULL-ERROR DOM & TANPA DATA SIMULASI) -->
     <script>
-        // Inisialisasi ikon Lucide
         if (typeof lucide !== 'undefined') {
             lucide.createIcons();
         }
 
-        // Helper Aman DOM (Mencegah error "Cannot read properties of null (reading 'value')")
         function getEl(id) {
             return document.getElementById(id) || null;
         }
@@ -530,12 +525,11 @@
             }
         }
 
-        // State Global Aplikasi
         let rawRecords = [];
         let filteredRecords = [];
         let paramSummaryList = [];
-        let currentTestType = 'ALL';      // 'ALL' | 'GENERAL' | 'QC'
-        let currentStatusFilter = 'ALL';  // 'ALL' | 'VALID' | 'INVALID'
+        let currentTestType = 'ALL';
+        let currentStatusFilter = 'ALL';
         let isManualTitle = false;
         let currentPage = 1;
         const rowsPerPage = 50;
@@ -545,7 +539,6 @@
             "JULI", "AGUSTUS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DESEMBER"
         ];
 
-        // Konfigurasi SQL.js WASM
         let SQL = null;
         if (typeof initSqlJs !== 'undefined') {
             initSqlJs({
@@ -557,9 +550,6 @@
             });
         }
 
-        // =========================================================================
-        // 1. HANDLING FILE UPLOAD & DRAG-AND-DROP
-        // =========================================================================
         const dropZone = getEl('dropZone');
         const fileInput = getEl('fileInput');
 
@@ -596,7 +586,6 @@
                 const arrayBuffer = await file.arrayBuffer();
                 const uint8Array = new Uint8Array(arrayBuffer);
 
-                // Deteksi header 15 byte pertama "SQLite format 3"
                 const headerStr = new TextDecoder().decode(uint8Array.slice(0, 15));
 
                 if (headerStr === "SQLite format 3") {
@@ -612,9 +601,6 @@
             }
         }
 
-        // =========================================================================
-        // 2. PARSING SQLITE DATABASE (afias6log)
-        // =========================================================================
         function parseSqliteDatabase(uint8Array, fileName) {
             if (!SQL) {
                 throw new Error("Engine SQLite belum siap (pastikan koneksi internet aktif saat pertama membuka file HTML ini, atau gunakan file .xlsx/.csv hasil Save As Bio Insight).");
@@ -653,9 +639,6 @@
             onDataLoaded(normalized, fileName, `SQLite DB (Tabel: ${targetTable})`);
         }
 
-        // =========================================================================
-        // 3. PARSING EXCEL / CSV EXPORT DARI BIO INSIGHT
-        // =========================================================================
         function parseSpreadsheetFile(arrayBuffer, fileName) {
             if (typeof XLSX === 'undefined') {
                 throw new Error("Library Excel (SheetJS) gagal dimuat. Periksa koneksi internet Anda.");
@@ -665,7 +648,6 @@
             const firstSheetName = workbook.SheetNames[0];
             const worksheet = workbook.Sheets[firstSheetName];
 
-            // Deteksi baris header otomatis (bisa di baris 1 atau baris 3 jika ada judul di baris 2)
             const rawGrid = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: "" });
             let headerRowIndex = 0;
             for (let r = 0; r < Math.min(rawGrid.length, 10); r++) {
@@ -702,9 +684,6 @@
             onDataLoaded(normalized, fileName, `Spreadsheet (Sheet: ${firstSheetName})`);
         }
 
-        // =========================================================================
-        // 4. NORMALISASI DATA & DETEKSI VALID / INVALID
-        // =========================================================================
         function normalizeAfiasRecord(raw, fallbackIndex) {
             const id = raw._id ?? raw['no.'] ?? raw.no ?? raw.id ?? fallbackIndex;
             const pid = String(raw.pid ?? raw.patient_id ?? raw['patient id'] ?? '').trim();
@@ -752,7 +731,6 @@
                 testType = 'QC';
             }
 
-            // Deteksi Invalid / Error
             const cleanErr = errorCode.toLowerCase();
             const hasErrorCode = cleanErr !== '' && cleanErr !== '0' && cleanErr !== '00' && cleanErr !== '-' && cleanErr !== 'none' && cleanErr !== 'null';
 
@@ -865,9 +843,6 @@
             return `${ymd} / ${hh}:${mm}:${ss}`;
         }
 
-        // =========================================================================
-        // 5. SETELAH DATA DIMUAT & PRESET BULAN
-        // =========================================================================
         function onDataLoaded(records, fileName, sourceLabel) {
             rawRecords = records;
 
@@ -880,7 +855,6 @@
             setText('fileNameDisplay', fileName);
             setText('fileMetaDisplay', `${records.length} records dimuat • ${sourceLabel}`);
 
-            // Isi Dropdown Parameter
             const uniqueParams = [...new Set(records.map(r => r.item))].sort();
             const paramSelect = getEl('filterParameter');
             if (paramSelect) {
@@ -955,9 +929,6 @@
             applyFilters();
         }
 
-        // =========================================================================
-        // 6. AUTO-GENERATE JUDUL LAPORAN KSO
-        // =========================================================================
         function autoGenerateReportTitle() {
             const instrument = (getVal('inputInstrumentName', 'AFIAS').trim() || 'AFIAS 6').toUpperCase();
             const hospital = (getVal('inputHospitalName', '').trim() || '').toUpperCase();
@@ -1016,9 +987,6 @@
             showToast("Judul laporan disinkronkan ulang secara otomatis.", "info");
         }
 
-        // =========================================================================
-        // 7. FILTERING & AGREGASI DATA KSO
-        // =========================================================================
         function setTestTypeFilter(type) {
             currentTestType = type;
             ['ALL', 'GENERAL', 'QC'].forEach(t => {
@@ -1122,9 +1090,6 @@
             }).sort((a, b) => b.total - a.total);
         }
 
-        // =========================================================================
-        // 8. RENDER UI (KARTU KPI, TABEL REKAP, TABEL INVALID, TABEL DETAIL)
-        // =========================================================================
         function renderSummaryCards() {
             const total = filteredRecords.length;
             const invalid = filteredRecords.filter(r => r.isInvalid).length;
@@ -1139,7 +1104,7 @@
             setText('statValidPercent', `${validPct}% tes berhasil`);
 
             setText('statTotalInvalid', invalid.toLocaleString('id-ID'));
-            setText('statInvalidPercent', `${invalidPct}% error / invalid`);
+            setText('statInvalidPercent', `${invalidPct}% error / gagal`);
 
             setText('statTotalParams', paramCount.toLocaleString('id-ID'));
         }
@@ -1155,7 +1120,7 @@
                 tbody.innerHTML = `
                     <tr>
                         <td colspan="8" class="py-10 text-center text-slate-400">
-                            <p class="text-sm font-semibold text-slate-500">Tidak ada parameter ditemukan pada periode/filter ini.</p>
+                            <p class="text-sm font-semibold text-slate-500">Belum ada data parameter yang ditampilkan.</p>
                         </td>
                     </tr>
                 `;
@@ -1270,7 +1235,7 @@
                 tbody.innerHTML = `
                     <tr>
                         <td colspan="19" class="py-12 text-center text-slate-400">
-                            Tidak ada data log pemeriksaan yang sesuai dengan filter.
+                            Belum ada data log pemeriksaan untuk ditampilkan.
                         </td>
                     </tr>
                 `;
@@ -1336,23 +1301,9 @@
             renderDetailTable();
         }
 
-        // =========================================================================
-        // 9. EXPORT LAPORAN KSO KE EXCEL (.XLSX) PERSIS SESUAI REFERENSI:
-        //    - Sheet utama bernama: "table"
-        //    - Baris 1: Kosong
-        //    - Baris 2 (A2:R2): Judul Laporan KSO (huruf kapital tebal, merge & center)
-        //    - Baris 3 (A3:R3): Header 18 Kolom Bio Insight (No. s/d SN)
-        //    - Baris 4 dst. (A..R): Data log pemeriksaan ber-border tipis
-        //    - Sisi Kanan (Mulai Kolom T, dipisahkan 1 kolom kosong S):
-        //        * T2:Y2: "REKAPITULASI DATA KSO PER PARAMETER"
-        //        * T3:Y3: Header ("No.", "Parameter (Item)", "Sample", "Total Test", "Valid", "Invalid / Error")
-        //        * T4..: Daftar parameter + baris "GRAND TOTAL" di bagian bawah rekap
-        //        * Jarak 2 baris kosong di bawah GRAND TOTAL, lalu tabel kedua di kanan (T..:Z..):
-        //          Judul "RINCIAN DATA INVALID / ERROR (KLAIM REAGEN)", Header ("No.", "Time", "PID", "Item", "Lot", "Error / Result", "Keterangan")
-        // =========================================================================
         function exportToExcel() {
             if (filteredRecords.length === 0) {
-                showToast("Belum ada data untuk diekspor! Silakan unggah file data atau klik 'Load Data Simulasi (Demo)'.", "error");
+                showToast("Belum ada data untuk diekspor! Silakan unggah file data terlebih dahulu.", "error");
                 return;
             }
 
@@ -1437,7 +1388,7 @@
 
                 const ws = {};
                 let maxRowIdx = 0;
-                let maxColIdx = 25; // Kolom Z (index 25)
+                let maxColIdx = 25;
 
                 function setCell(r, c, value, style, formula = null) {
                     const addr = XLSX.utils.encode_cell({ r, c });
@@ -1454,15 +1405,10 @@
                     if (c > maxColIdx) maxColIdx = c;
                 }
 
-                // =================================================================
-                // BAGIAN KIRI (KOLOM A - R): LOG DATA UTAMA
-                // =================================================================
-                // Baris 2 (index 1): Judul Laporan KSO di A2:R2
                 for (let c = 0; c <= 17; c++) {
                     setCell(1, c, c === 0 ? reportTitle : "", titleStyle);
                 }
 
-                // Baris 3 (index 2): Header 18 Kolom (A3:R3)
                 const leftHeaders = [
                     "No.", "Time", "PID", "PID1", "Age", "Gender",
                     "Sample", "Item", "Tip", "Lot", "Expiry",
@@ -1473,7 +1419,6 @@
                     setCell(2, cIdx, h, leftHeaderStyle);
                 });
 
-                // Baris 4 dst. (index 3..): Data Pemeriksaan Terfilter
                 filteredRecords.forEach((rec, idx) => {
                     const r = 3 + idx;
                     const rowStyle = rec.isInvalid ? leftDataInvalidStyle : leftDataStyle;
@@ -1502,23 +1447,17 @@
                     });
                 });
 
-                // =================================================================
-                // BAGIAN KANAN ATAS (KOLOM T - Y): REKAP PARAMETER + GRAND TOTAL
-                // =================================================================
-                const rightStartCol = 19; // Kolom T (Kolom S = index 18 dikosongkan sebagai pemisah)
+                const rightStartCol = 19;
 
-                // T2:Y2: Judul Rekap Parameter
                 for (let c = rightStartCol; c <= rightStartCol + 5; c++) {
                     setCell(1, c, c === rightStartCol ? "REKAPITULASI DATA KSO PER PARAMETER" : "", rightSectionTitleStyle);
                 }
 
-                // T3:Y3: Header Rekap Parameter
                 const summaryHeaders = ["No.", "Parameter (Item)", "Sample", "Total Test", "Valid", "Invalid / Error"];
                 summaryHeaders.forEach((h, offset) => {
                     setCell(2, rightStartCol + offset, h, rightHeaderStyle);
                 });
 
-                // T4 dst.: Daftar Parameter Unik
                 paramSummaryList.forEach((p, idx) => {
                     const r = 3 + idx;
                     setCell(r, rightStartCol + 0, idx + 1, leftDataStyle);
@@ -1542,7 +1481,6 @@
                     });
                 });
 
-                // Baris GRAND TOTAL di bawah daftar parameter
                 const grandTotalRowIdx = 3 + paramSummaryList.length;
                 const firstSummaryExcelRow = 4;
                 const lastSummaryExcelRow = 3 + paramSummaryList.length;
@@ -1572,17 +1510,12 @@
                     paramSummaryList.length > 0 ? `SUM(Y${firstSummaryExcelRow}:Y${lastSummaryExcelRow})` : null
                 );
 
-                // =================================================================
-                // BAGIAN KANAN BAWAH (KOLOM T - Z): RINCIAN DATA INVALID / ERROR
-                // =================================================================
-                const invalidStartRow = grandTotalRowIdx + 3; // Jarak 2 baris kosong di bawah GRAND TOTAL
+                const invalidStartRow = grandTotalRowIdx + 3;
 
-                // Judul Blok Invalid di T..:Z..
                 for (let c = rightStartCol; c <= rightStartCol + 6; c++) {
                     setCell(invalidStartRow, c, c === rightStartCol ? "RINCIAN DATA INVALID / ERROR (KLAIM REAGEN)" : "", invalidSectionTitleStyle);
                 }
 
-                // Header Tabel Invalid ("No.", "Time", "PID", "Item", "Lot", "Error / Result", "Keterangan")
                 const invalidHeaders = ["No.", "Time", "PID", "Item", "Lot", "Error / Result", "Keterangan"];
                 invalidHeaders.forEach((h, offset) => {
                     setCell(invalidStartRow + 1, rightStartCol + offset, h, invalidHeaderStyle);
@@ -1622,19 +1555,12 @@
                     });
                 }
 
-                // =================================================================
-                // KONFIGURASI RANGE, MERGES, TINGGI BARIS & LEBAR KOLOM SHEET "table"
-                // =================================================================
                 ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxRowIdx, c: maxColIdx } });
 
                 const merges = [
-                    // Judul Utama Kiri (A2:R2)
                     { s: { r: 1, c: 0 }, e: { r: 1, c: 17 } },
-                    // Judul Rekap Kanan (T2:Y2)
                     { s: { r: 1, c: rightStartCol }, e: { r: 1, c: rightStartCol + 5 } },
-                    // Merge "GRAND TOTAL" pada kolom T..U
                     { s: { r: grandTotalRowIdx, c: rightStartCol }, e: { r: grandTotalRowIdx, c: rightStartCol + 1 } },
-                    // Judul Rincian Invalid Kanan (T..:Z..)
                     { s: { r: invalidStartRow, c: rightStartCol }, e: { r: invalidStartRow, c: rightStartCol + 6 } }
                 ];
 
@@ -1647,38 +1573,38 @@
                 ws['!merges'] = merges;
 
                 ws['!rows'] = [
-                    { hpt: 18 }, // Baris 1 kosong
-                    { hpt: 28 }, // Baris 2 Judul Utama
-                    { hpt: 22 }  // Baris 3 Header Kolom
+                    { hpt: 18 },
+                    { hpt: 28 },
+                    { hpt: 22 }
                 ];
 
                 ws['!cols'] = [
-                    { wch: 6 },  // A: No.
-                    { wch: 21 }, // B: Time
-                    { wch: 15 }, // C: PID
-                    { wch: 8 },  // D: PID1
-                    { wch: 6 },  // E: Age
-                    { wch: 8 },  // F: Gender
-                    { wch: 10 }, // G: Sample
-                    { wch: 14 }, // H: Item
-                    { wch: 6 },  // I: Tip
-                    { wch: 13 }, // J: Lot
-                    { wch: 12 }, // K: Expiry
-                    { wch: 15 }, // L: Result1
-                    { wch: 9 },  // M: Result2
-                    { wch: 9 },  // N: Result3
-                    { wch: 9 },  // O: Result4
-                    { wch: 9 },  // P: Result5
-                    { wch: 10 }, // Q: User ID
-                    { wch: 15 }, // R: SN
-                    { wch: 4 },  // S: Kolom pemisah kosong
-                    { wch: 6 },  // T: No. (Kanan)
-                    { wch: 21 }, // U: Parameter / Time
-                    { wch: 15 }, // V: Sample / PID
-                    { wch: 15 }, // W: Total Test / Item
-                    { wch: 15 }, // X: Valid / Lot
-                    { wch: 20 }, // Y: Invalid / Error / Result
-                    { wch: 36 }  // Z: Keterangan Invalid
+                    { wch: 6 },
+                    { wch: 21 },
+                    { wch: 15 },
+                    { wch: 8 },
+                    { wch: 6 },
+                    { wch: 8 },
+                    { wch: 10 },
+                    { wch: 14 },
+                    { wch: 6 },
+                    { wch: 13 },
+                    { wch: 12 },
+                    { wch: 15 },
+                    { wch: 9 },
+                    { wch: 9 },
+                    { wch: 9 },
+                    { wch: 9 },
+                    { wch: 10 },
+                    { wch: 15 },
+                    { wch: 4 },
+                    { wch: 6 },
+                    { wch: 21 },
+                    { wch: 15 },
+                    { wch: 15 },
+                    { wch: 15 },
+                    { wch: 20 },
+                    { wch: 36 }
                 ];
 
                 XLSX.utils.book_append_sheet(wb, ws, "table");
@@ -1694,71 +1620,6 @@
                 console.error("Gagal export Excel:", err);
                 showToast(`Gagal mengekspor Excel: ${err.message}`, "error");
             }
-        }
-
-        // =========================================================================
-        // 10. DATA SIMULASI (DEMO) & CLEAR DATA
-        // =========================================================================
-        function loadDemoData() {
-            const demoParams = [
-                { item: 'Tn-I_Plus', sample: 'Serum', unit: 'ng/mL', min: 0.010, max: 2.682, dec: 3, lot: 'TNWEE42X', exp: '28.01.27' },
-                { item: 'HbA1c', sample: 'WB', unit: '%', min: 5.00, max: 8.53, dec: 2, lot: 'AAWGC08X', exp: '2028.03.08' },
-                { item: 'hs-CRP', sample: 'WB', unit: 'mg/L', min: 0.30, max: 18.50, dec: 2, lot: 'CRP2609B', exp: '2027.06.30' },
-                { item: 'D-Dimer', sample: 'WB', unit: 'ng/mL', min: 120, max: 2450, dec: 0, lot: 'DDM2610C', exp: '2027.07.15' }
-            ];
-
-            const sampleNames = ['maridah', 'samsudin', 'dwi', 'sudarto'];
-            const errorCodes = ['E01', 'E04', 'E12', 'E07'];
-            const generated = [];
-            let pidCounter = 260211021;
-
-            for (let i = 0; i < 100; i++) {
-                const isOct = i < 15;
-                const month = isOct ? 9 : 10; // Oktober & November 2026
-                const day = (i % 28) + 1;
-                const hour = 4 + (i % 18);
-                const minute = (i * 7) % 60;
-                const second = (i * 13) % 60;
-
-                let pIdx = 1;
-                if (i % 10 < 3) pIdx = 0;
-                else if (i % 10 < 8) pIdx = 1;
-                else if (i % 10 === 8) pIdx = 2;
-                else pIdx = 3;
-
-                const param = demoParams[pIdx];
-                const isQc = (i % 25 === 0);
-                const isErr = (i % 19 === 0);
-
-                let rawVal = (param.min + ((i * 1.37) % 1) * (param.max - param.min)).toFixed(param.dec);
-                if (param.item === 'Tn-I_Plus' && i % 5 === 1) {
-                    rawVal = '< 0.010';
-                }
-
-                const dObj = new Date(2026, month, day, hour, minute, second);
-                const pidVal = isQc
-                    ? `QC-${param.item.toUpperCase()}`
-                    : (i % 7 === 3 ? sampleNames[i % sampleNames.length] : String(pidCounter++));
-
-                generated.push(normalizeAfiasRecord({
-                    _id: i + 1,
-                    pid: pidVal,
-                    sample_t: isQc ? 'QC' : param.sample,
-                    item: param.item,
-                    result: isErr ? 'Err' : rawVal,
-                    unit: param.unit,
-                    mtime: formatDisplayDateTime(dObj),
-                    lotno: param.lot,
-                    expdate: param.exp,
-                    user_id: 'admin',
-                    instrument_sn: 'A6RVF130402',
-                    error_code: isErr ? errorCodes[i % errorCodes.length] : '0'
-                }, i + 1));
-            }
-
-            isManualTitle = false;
-            onDataLoaded(generated, "afias6_simulasi_november_2026.db", "Data Simulasi Demo");
-            selectMonthPreset(2026, 10);
         }
 
         function clearAllData() {
@@ -1780,9 +1641,6 @@
             showToast("Data berhasil direset. Silakan pilih file baru.", "info");
         }
 
-        // =========================================================================
-        // 11. HELPER TOAST & ESCAPE HTML
-        // =========================================================================
         function showToast(message, type = "info") {
             const container = getEl('toastContainer');
             if (!container) return;
